@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
+IMAGE_NAME="claude-extractor"
+
+docker build --quiet -t "${IMAGE_NAME}" "${REPO_ROOT}"
+
+exec docker run \
+  --rm \
+  --interactive \
+  --tty \
+  --network none \
+  --volume "./output:/app/Claude" \
+  --volume "${HOME}/.claude:/root/.claude:ro" \
+  "${IMAGE_NAME}" \
+  "$@"

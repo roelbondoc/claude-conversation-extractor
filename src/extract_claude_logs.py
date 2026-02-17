@@ -65,6 +65,46 @@ class ClaudeConversationExtractor:
                 sessions.append(jsonl_file)
         return sorted(sessions, key=lambda x: x.stat().st_mtime, reverse=True)
 
+    def list_projects(self) -> List[str]:
+        """Return sorted list of project folder names under ~/.claude/projects/."""
+        if not self.claude_dir.exists():
+            return []
+        return sorted(
+            d.name for d in self.claude_dir.iterdir() if d.is_dir()
+        )
+
+    def resolve_project(self, query: str) -> Optional[str]:
+        """Resolve a project query to an exact folder name.
+
+        Tries exact match first, then case-insensitive substring match.
+        Prints an error and returns None if the query is ambiguous or not found.
+        """
+        projects = self.list_projects()
+
+        # Exact match wins immediately
+        if query in projects:
+            return query
+
+        # Case-insensitive exact match
+        exact = [p for p in projects if p.lower() == query.lower()]
+        if len(exact) == 1:
+            return exact[0]
+
+        # Substring match as fallback
+        matches = [p for p in projects if query.lower() in p.lower()]
+        if not matches:
+            print(f"No project found matching '{query}'.")
+            print("Available projects:")
+            for p in projects:
+                print(f"  {p}")
+            return None
+        if len(matches) > 1:
+            print(f"Multiple projects match '{query}':")
+            for p in matches:
+                print(f"  {p}")
+            return None
+        return matches[0]
+
     def extract_conversation(self, jsonl_path: Path, detailed: bool = False) -> List[Dict[str, str]]:
         """Extract conversation messages from a JSONL file.
         
@@ -624,9 +664,9 @@ class ClaudeConversationExtractor:
         except Exception as e:
             return f"Error: {str(e)[:30]}", 0
 
-    def list_recent_sessions(self, limit: int = None) -> List[Path]:
+    def list_recent_sessions(self, limit: int = None, project_path: Optional[str] = None) -> List[Path]:
         """List recent sessions with details."""
-        sessions = self.find_sessions()
+        sessions = self.find_sessions(project_path=project_path)
 
         if not sessions:
             print("❌ No Claude sessions found in ~/.claude/projects/")
@@ -738,6 +778,12 @@ Examples:
         "--limit", type=int, help="Limit for --list command (default: show all)", default=None
     )
     parser.add_argument(
+        "--project",
+        type=str,
+        metavar="NAME",
+        help="Limit to sessions from a specific project folder (partial name match)",
+    )
+    parser.add_argument(
         "--interactive",
         "-i",
         "--start",
@@ -798,6 +844,14 @@ Examples:
 
     # Initialize extractor with optional output directory
     extractor = ClaudeConversationExtractor(args.output)
+
+    # Resolve --project to a full folder name via exact then partial/case-insensitive match
+    project_path = None
+    if args.project:
+        project_path = extractor.resolve_project(args.project)
+        if project_path is None:
+            import sys
+            sys.exit(1)
 
     # Handle search mode
     if args.search or args.search_regex:
@@ -908,7 +962,7 @@ Examples:
         and not args.search
         and not args.search_regex
     ):
-        sessions = extractor.list_recent_sessions(args.limit)
+        sessions = extractor.list_recent_sessions(args.limit, project_path=project_path)
 
         if sessions and not args.list:
             print("\nTo extract conversations:")
@@ -917,7 +971,7 @@ Examples:
             print("  claude-extract --all                   # Extract all sessions")
 
     elif args.extract:
-        sessions = extractor.find_sessions()
+        sessions = extractor.find_sessions(project_path=project_path)
 
         # Parse comma-separated indices
         indices = []
@@ -939,7 +993,7 @@ Examples:
             print(f"\n✅ Successfully extracted {success}/{total} sessions")
 
     elif args.recent:
-        sessions = extractor.find_sessions()
+        sessions = extractor.find_sessions(project_path=project_path)
         limit = min(args.recent, len(sessions))
         print(f"\n📤 Extracting {limit} most recent sessions as {args.format.upper()}...")
         if args.detailed:
@@ -952,7 +1006,7 @@ Examples:
         print(f"\n✅ Successfully extracted {success}/{total} sessions")
 
     elif args.all:
-        sessions = extractor.find_sessions()
+        sessions = extractor.find_sessions(project_path=project_path)
         print(f"\n📤 Extracting all {len(sessions)} sessions as {args.format.upper()}...")
         if args.detailed:
             print("📋 Including detailed tool use and system messages")

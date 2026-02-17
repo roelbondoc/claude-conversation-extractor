@@ -20,31 +20,53 @@ except ImportError:
 
 def main():
     """Main entry point for CLI search."""
-    # Get search term from stdin or arguments
-    if len(sys.argv) > 1:
-        # Search term provided as argument
-        search_term = " ".join(sys.argv[1:])
+    import argparse
+
+    parser = argparse.ArgumentParser(description="Search Claude conversations")
+    parser.add_argument("query", nargs="*", help="Search term(s)")
+    parser.add_argument(
+        "--project",
+        type=str,
+        metavar="NAME",
+        help="Limit to sessions from a specific project folder (partial name match)",
+    )
+    args = parser.parse_args()
+
+    # Resolve search term
+    if args.query:
+        search_term = " ".join(args.query)
     else:
-        # Prompt for search term
         try:
             search_term = input("🔍 Enter search term: ").strip()
         except (EOFError, KeyboardInterrupt):
             print("\n👋 Search cancelled")
             return
-    
+
     if not search_term:
         print("❌ No search term provided")
         return
-    
+
+    # Initialize extractor for project resolution
+    extractor = ClaudeConversationExtractor()
+
+    # Resolve --project to a full folder name
+    project_path = None
+    if args.project:
+        project_path = extractor.resolve_project(args.project)
+        if project_path is None:
+            return
+
     print(f"\n🔍 Searching for: '{search_term}'")
+    if project_path:
+        print(f"   Project: {project_path}")
     print("=" * 60)
-    
+
     # Initialize searcher
     searcher = ConversationSearcher()
     smart_searcher = create_smart_searcher(searcher)
-    
+
     # Perform search
-    results = smart_searcher.search(search_term, max_results=20)
+    results = smart_searcher.search(search_term, max_results=20, project=project_path)
     
     if results:
         print(f"\n✅ Found {len(results)} results across conversations:\n")
@@ -60,8 +82,7 @@ def main():
         # Display results
         sessions = []
         session_paths = []
-        extractor = ClaudeConversationExtractor()
-        all_sessions = extractor.find_sessions()
+        all_sessions = extractor.find_sessions(project_path=project_path)
         
         for i, (fname, file_results) in enumerate(by_file.items(), 1):
             session_id = fname.replace('.jsonl', '')

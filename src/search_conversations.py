@@ -135,6 +135,7 @@ class ConversationSearcher:
         speaker_filter: Optional[str] = None,
         max_results: int = 20,
         case_sensitive: bool = False,
+        project: Optional[str] = None,
     ) -> List[SearchResult]:
         """
         Search conversations with various filters.
@@ -148,13 +149,17 @@ class ConversationSearcher:
             speaker_filter: Filter by speaker - "human", "assistant", or None for both
             max_results: Maximum number of results to return
             case_sensitive: Whether search should be case-sensitive
+            project: Limit search to this project folder name (exact)
 
         Returns:
             List of SearchResult objects sorted by relevance
         """
         # Default search directory
         if search_dir is None:
-            search_dir = Path.home() / ".claude" / "projects"
+            if project:
+                search_dir = Path.home() / ".claude" / "projects" / project
+            else:
+                search_dir = Path.home() / ".claude" / "projects"
 
         # Validate search directory
         if not search_dir.exists():

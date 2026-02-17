@@ -29,6 +29,7 @@ class InteractiveUI:
         self.extractor = ClaudeConversationExtractor(output_dir)
         self.searcher = ConversationSearcher()
         self.sessions: List[Path] = []
+        self.selected_project: Optional[str] = None
         self.terminal_width = shutil.get_terminal_size().columns
 
     def clear_screen(self):
@@ -102,14 +103,43 @@ class InteractiveUI:
             else:
                 print("❌ Invalid choice. Please try again.")
 
+    def get_project_selection(self) -> Optional[str]:
+        """Present project selection menu; returns folder name or None for all."""
+        projects = self.extractor.list_projects()
+        if not projects:
+            return None
+
+        self.clear_screen()
+        self.print_banner()
+        print("\n📂 Select a project to filter conversations:\n")
+        print("  0. All projects")
+        for i, project in enumerate(projects, 1):
+            print(f"  {i}. {project}")
+        print("\n  Q. Quit")
+
+        while True:
+            choice = input("\nSelect an option (0-{}, Q): ".format(len(projects))).strip().upper()
+            if choice == "Q":
+                return "QUIT"
+            if choice == "0":
+                return None
+            if choice.isdigit():
+                idx = int(choice)
+                if 1 <= idx <= len(projects):
+                    return projects[idx - 1]
+            print("❌ Invalid choice. Please try again.")
+
     def show_sessions_menu(self) -> List[int]:
         """Display sessions and let user select which to extract"""
         self.clear_screen()
         self.print_banner()
 
-        # Get all sessions
-        print("\n🔍 Finding your Claude conversations...")
-        self.sessions = self.extractor.find_sessions()
+        # Get all sessions (filtered by project if selected)
+        if self.selected_project:
+            print(f"\n🔍 Finding conversations in project: {self.selected_project}...")
+        else:
+            print("\n🔍 Finding your Claude conversations...")
+        self.sessions = self.extractor.find_sessions(project_path=self.selected_project)
 
         if not self.sessions:
             print("\n❌ No Claude conversations found!")
@@ -241,6 +271,13 @@ class InteractiveUI:
             if not output_dir:
                 print("\n👋 Goodbye!")
                 return
+
+            # Get project selection
+            project_result = self.get_project_selection()
+            if project_result == "QUIT":
+                print("\n👋 Goodbye!")
+                return
+            self.selected_project = project_result
 
             # Get session selection
             selected_indices = self.show_sessions_menu()
